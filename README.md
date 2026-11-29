@@ -1,10 +1,13 @@
-# ManufacturingOS
+# Manufacturing Orchestration Studio (MOS)
 
-**Robot cell design, offline programming and digital twin, in one desktop application.**
+**Robot cell design, offline programming, digital twin and HMI / SCADA, in one desktop application.**
+
+*Formerly ManufacturingOS. The new name says what it is: a studio that designs, simulates and orchestrates production. It is not an
+embedded operating system.*
 
 Design a robotic cell, plan the motion, verify it against collisions and the cell's signals, then export a program
-that runs on the real controller (FANUC / KUKA / Yaskawa / ABB / Universal Robots). The same model also produces
-the cycle time, the quote and the layout drawing for the customer.
+that runs on the real controller (FANUC / KUKA / Yaskawa / ABB / Universal Robots / Doosan / Hyundai). The same model also produces
+the cycle time, the quote, the layout drawing and the operator screens for the machine.
 
 The long-term goal is one application where a user, or an AI, can design and simulate a whole production system, from robot
 cells to the machines around them, and then use that same model to run real production, whatever the hardware brand.
@@ -19,7 +22,7 @@ Today the focus is robotic cells: arc welding, spot welding, handling and machin
 **One vendor-neutral layer above every machine in the factory.**
 
 A manufacturer should be able to say *"I want to produce this"*, load or design the product and the production system in
-ManufacturingOS, simulate it until the result is right, and then go to the physical installation with everything ready:
+MOS, simulate it until the result is right, and then go to the physical installation with everything ready:
 the robot programs, the PLC code, the safety settings, the layout, the bill of materials and the commissioning steps.
 
 - **Any production system, not only robot arms.** Robot cells today; next, the machines around them: coil winders, press
@@ -33,8 +36,8 @@ the robot programs, the PLC code, the safety settings, the layout, the bill of m
   robot. A car plant takes multi-robot welding, PLC, conveyors and safety. No stack of separate tools and licences.
 - **Built to be driven by an AI, too.** The whole model (layout, programs, signals, PLC code) is structured data with
   headless verification, so an agent can design, simulate and check a production system the way an engineer does.
-- **From design to operation.** The same model stays connected to the running plant over OPC UA and the controller links:
-  live digital twin, SCADA view, and later predictive maintenance.
+- **From design to operation.** The same model stays connected to the running plant over OPC UA, EtherNet/IP and the controller
+  links: operator panels and SCADA screens designed in the same model, live digital twin, and later predictive maintenance.
 
 The first steps on the machine side are done: a PLC code generator (checked in CODESYS), simulated servo axes with PLCopen
 motion blocks, and the first cell of a demo factory, a coil winding machine tended by a robot. Next come a press brake, conveyors
@@ -49,13 +52,17 @@ merging into one line, and cobots assembling on a table.
    STEP · STL · GLB       robots, rails,    auto-detect     MoveIt 2       collisions,       FANUC .LS
    URDF · vendor CAD      gantries,         or pick on      (in-process)   reach, zones,     KUKA .src/.dat
    import wizards         positioners,      the model                      signals, PLC,     Yaskawa .JBI
-                          conveyors, fences                                cycle time        ABB .mod · UR .script
+                          conveyors, fences                                cycle time        ABB .mod/.modx · UR .script
+                                                                                             Doosan .drl · Hyundai .job
                                                                                              + setup notes
-                                       ◄── Read back from the controller (all 5 brands) ──┘
+                                       ◄── Read back from the controller (all 7 brands) ──┘
+                                                           │
+                                                           └──► HMI / SCADA screens ──► MOS Panel on the shop floor
+                                                                (OPC UA · EtherNet/IP · Modbus TCP)
 ```
 
 ### Cell design
-- Industrial robot library (FANUC, KUKA, ABB, Yaskawa Motoman, Universal Robots and more), tools attached at runtime with their TCP.
+- Industrial robot library (FANUC, KUKA, ABB, Yaskawa Motoman, Universal Robots, Doosan, Hyundai and more), tools attached at runtime with their TCP.
 - **Import wizards** for vendor CAD, so the user brings the real models:
   - **robots** from STEP or RobotStudio GLB: links, joint axes and zero pose are suggested from the geometry and checked against the datasheet reach;
   - **tools** (torches, grippers): units, orientation, nozzle / TCP suggestion;
@@ -121,9 +128,30 @@ merging into one line, and cobots assembling on a table.
 - **Coil winding cell**: a parametric coil winder (spindle, wire guide, tailstock) with its cell PLC. The robot loads an empty bobbin,
   the machine winds it layer by layer, and the robot puts the full coil on a conveyor.
 
+### HMI / SCADA
+Operator screens are designed in MOS and run on the shop floor in **MOS Panel**, a small separate application (no 3D, no ROS, about 2 MB)
+for industrial touch panel PCs in kiosk mode. The panel talks directly to the PLC; the engineering PC does not have to be on.
+- **Screen designer**: screens, pop-ups, templates and faceplates; drag, resize, grid, align, copy, undo. 28 element types: lamps,
+  multi-state indicators, numbers, bars, gauges, symbols, buttons (also momentary), switches, numeric / text input with an on-screen
+  keyboard, lists, sliders, alarm banner and window, trends, recipe view, connection status, diagnostics page.
+- **Everything a PLC HMI editor has**: animations (visibility, colour, text, blink, position, size), actions (set / reset / toggle /
+  write / step, screen change, pop-up, login, language, recipe to / from PLC, script), alarms with delay, acknowledge and history,
+  data logging and trends, users with levels and an audit log, recipes, a JavaScript layer, scheduled tasks, screensaver, several
+  languages (Turkish by default).
+- **Connections**: OPC UA, **EtherNet/IP** (Rockwell ControlLogix / CompactLogix / Micro800, Omron NJ/NX) and Modbus TCP.
+- **HMI panels in the factory model** (the way a virtual factory is driven from a PLC HMI): a touch panel is an object in the scene
+  with its own screens. During the simulation the user clicks it, its screen opens, and the screen reads and drives the simulation:
+  device I/O, the variables of the PLC program in the scene, the state of every robot and station. The panel's screen is also drawn
+  live on the 3D model, only when it changes and is in view, so it does not cost frame rate.
+- **Screens generated from the model**: for a cell (a line station and its robots) or for a whole line. The cell panel shows the
+  station state, handshakes, counters and a card per robot (process, state, program line and step, cycle times, tool, hold / resume).
+  The SCADA screen shows the line overview with KPIs, every station and robot, a robot table, alarms, trends and line control.
+  Both are ordinary screens the user can edit.
+
 ### AI assistant
 - Talk to the application by voice or text: *"put a FANUC robot in front of the table"*, *"find the seams and generate the weld path"*,
   *"run the simulation for 60 seconds"*.
+- **It can look at the scene**: with a vision model it gets labelled views of the cell, and numbered part images in the import wizards.
 - An agent with tools for the scene, the weld, handling and assembly processes, signals and PLC, layout and reports.
 - Runs with a local model (Ollama) or a cloud provider chosen by the user. Speech recognition is embedded and runs on the computer.
 - The user has the last word: risky changes are always confirmed in the application, not by the model. The assistant cannot send
@@ -148,13 +176,15 @@ merging into one line, and cobots assembling on a table.
   tool limits and reduced-mode speed / force values from ISO/TS 15066.
 
 ### Export to the real controller
-- **Post-processors**: FANUC `.LS` (ArcTool, GP2 positioner group, Touch Sensing, TAST, crater schedules), KUKA `.src` / `.dat`, Yaskawa `.JBI`, ABB RAPID `.mod`
-  (RobotWare Arc / ArcWare data, independent-axis reset), URScript `.script`.
+- **Post-processors**: FANUC `.LS` (ArcTool, GP2 positioner group, Touch Sensing, TAST, crater schedules), KUKA `.src` / `.dat`, Yaskawa `.JBI`, ABB RAPID
+  (`.modx` for OmniCore, `.mod` for IRC5; RobotWare Arc / ArcWare data, independent-axis reset), URScript `.script`, Doosan DRL `.drl`, Hyundai Hi6 `.job`.
+- **Controller generations**: the controller is picked per robot, and the output follows it: older FANUC arc syntax (R-30iA / R-J3iB),
+  KUKA KRC2 / KRC1 (external declarations, long programs split into sub-programs under the 2500-line limit), ABB IRC5, UR CB3.
 - **Setup notes for the field**: tool and user frame values with their teach points, external axis mapping, weld schedules,
   recipe registers, and warnings for each brand's menu.
 - **User frame calibration**: define a 3-point frame on the part and teach the same 3 points on site; *Align from site* moves the digital
   part to its measured position.
-- **Reverse post**: read a touched-up program back from the controller (all 5 brands) and verify it in the digital twin.
+- **Reverse post**: read a touched-up program back from the controller (all 7 brands) and verify it in the digital twin.
 - **Simulator cell model**: fixtures and tool exported as STL, placed for the robot simulator.
 
 ### Commissioning
@@ -174,7 +204,8 @@ A step-by-step commissioning window for each robot, for the day the cell is inst
 ### Sales tools
 - **Cost and quote**: cycle time, arc time, wire, gas and energy per part, yearly capacity and ROI, from the user's own price table → PDF.
 - **Bill of materials**: robots, positioners, fences, power sources, with the user's product codes and prices.
-- **Layout drawing**: ISO technical drawing with hidden-line views, dimensions, title block and parts list → PDF / DXF.
+- **Layout drawing**: ISO technical drawing with hidden-line views, dimensions, title block and parts list → PDF / DXF. A large line
+  becomes a sheet set: an overview sheet plus one detail sheet per fenced cell, each at its own scale.
 
 ---
 
@@ -205,22 +236,25 @@ A step-by-step commissioning window for each robot, for the day the cell is inst
 | ABB RobotStudio: speed calibration, 36 test moves | Timing model rebuilt from the recording: total **+5.3 %** (was +12.5 %), no line shorter than measured |
 | CODESYS V3.5 SP22 (Control Win, simulation): generated PLC programs | Compile with **0 errors**; watch values **identical** to the built-in interpreter over 1052 scans |
 | CODESYS SoftMotion: coil winding cycle (spindle + geared wire guide) | Runs as in the twin: 720° spindle, wire guide within ±2 mm, 3 layers |
-| Automated test suite | **101 test programs**, run in parallel: kinematics, planning, weld planning, post-processor read-back (exported points re-checked with FK), reverse post round trips, calibration, factory flow, spot welding line, staged products, PLC, motion, OPC UA, AI assistant tools |
+| Doosan DRCF emulator (M1013): user frame, relative and circular moves, read-back | Stops within **0.034° / 0.16 mm**; cycle time **+0.1 %** |
+| Automated test suite | **115 test programs**, run in parallel: kinematics, planning, weld planning, post-processor read-back (exported points re-checked with FK), reverse post round trips, calibration, factory flow, spot welding line, staged products, PLC, motion, OPC UA, HMI runtime and drivers (EtherNet/IP and Modbus against simulators), AI assistant tools |
 
 FANUC, Universal Robots and ABB outputs are now closed on the simulator side; the next changes come from field feedback.
 
 **Not yet validated:**
 - on a physical robot;
 - KUKA / Yaskawa output in their own simulators;
-- older controller generations (ABB IRC5 with RobotWare Arc, FANUC R-30iA, KUKA KRC2, Yaskawa DX100);
+- older controller generations (the outputs exist, written from published differences, but have not run on those controllers);
+- Hyundai output (the simulator needs a company licence);
 - PLC output in TIA Portal and TwinCAT;
-- Robotiq URCap mode and real fieldbus PLC on site.
+- Robotiq URCap mode and real fieldbus PLC on site;
+- MOS Panel against a real Rockwell / Omron PLC (checked against libplctag's simulators; Logix bit writes not yet checked).
 
 ---
 
 ## Architecture
 
-- **C++17 · Qt 5 · VTK 9** desktop application (~150k lines of C++).
+- **C++17 · Qt 5 · VTK 9** desktop application (~190k lines of C++), built on Linux and natively on Windows.
 - **ROS 2 Humble · MoveIt 2** used as libraries: an in-process `RobotModel`, Pilz industrial planner, KDL / TRAC-IK kinematics.
 - **Pure modules with no UI dependency**, each covered by headless tests:
 
@@ -234,10 +268,11 @@ FANUC, Universal Robots and ABB outputs are now closed on the simulator side; th
   | `product/` · `spot/` · `cell/` | staged products, spot welding, multi-robot station jobs |
   | `plc/` | Structured Text interpreter and PLC code generation |
   | `motion/` | simulated servo axes (PLCopen) |
-  | `ai/` | assistant: LLM protocols, tools, speech |
+  | `ai/` | assistant: LLM protocols, tools, speech, vision |
+  | `hmi/` | HMI / SCADA: project model, tag engine and drivers, runtime, panel view (shared with MOS Panel) |
   | `verify/` | simulator trace comparison |
   | `cost/` · `bom/` · `drawing/` | quote, bill of materials, layout drawing |
-- **OpenCASCADE** for STEP, **open62541** for OPC UA, **Assimp** for meshes, **whisper.cpp** for speech recognition.
+- **OpenCASCADE** for STEP, **open62541** for OPC UA, **libplctag** for EtherNet/IP and Modbus, **Assimp** for meshes, **whisper.cpp** for speech recognition.
 - Z-up (REP-103) everywhere. Tools, carriers and positioners are added to an in-memory URDF, and the vendor files are never modified.
 - Project files are versioned, with migration, atomic save, autosave and crash recovery.
 - Work modes: Engineering (full editing), Operation (run and monitor), SCADA (view only).
@@ -250,17 +285,38 @@ FANUC, Universal Robots and ABB outputs are now closed on the simulator side; th
 - PLC output checked in TIA Portal and TwinCAT
 - **Machine layer**: VFD, pneumatic and hydraulic actuators, sensors and cams for any machine (servo axes and gearing are done)
 - Demo factory: press brake tended by a robot, merging conveyors, cobot assembly table (coil winder is done)
-- Post-processors for older controller generations (IRC5, R-30iA, KRC2, DX100), learned from open driver code and published examples
+- Older controller generations checked on real or virtual controllers
 - KUKA and Yaskawa simulator validation
 - Commissioning report (PDF)
-- Native Windows build and installer
+- Windows and Linux installers; MOS Panel kiosk setup
 - Physical robot pilot with an integrator
-- Controller connection: upload, start and monitor over the network → live digital twin and SCADA view
+- Controller connection: upload, start and monitor over the network → live digital twin
 - Point cloud input: scan → mesh → seams, on the same planning path
 
 ---
 
 ## Devlog
+
+### 2026-11-29: HMI / SCADA, and panels inside the virtual factory
+- **MOS Panel**: operator screens designed in MOS run on a touch panel PC as a separate small application, connected to the PLC over
+  OPC UA, EtherNet/IP or Modbus TCP. The designer covers what PLC HMI editors offer: animations, actions, alarms, trends, recipes,
+  users, audit log, scripts, several languages.
+- **Panels in the scene**: an HMI panel is now a factory object with its own screens. Click it during the simulation and drive the virtual
+  plant from it: a button writes the PLC variable, the PLC starts the conveyor, the counter rises on the panel and on the 3D screen.
+- **Screens from the model**: the body-in-white demo got a panel at each of its five stations and a SCADA screen for the whole line,
+  generated from the scene: station states, every robot's state, program step and cycle time, hold / resume per robot, cell and line,
+  alarms and trends. A robot belongs to the station inside its safety fence.
+
+### 2026-11-27: New name, two new robot brands, older controllers
+- **Manufacturing Orchestration Studio (MOS)**: new name, icon and splash screen. "OS" made people think of an embedded operating system.
+- **Doosan and Hyundai**: robot libraries, post-processors and reading programs back. Doosan was checked in the DRCF emulator.
+- **Older controllers**: the controller is chosen per robot and the output follows it (KUKA KRC2 / KRC1 with the 2500-line split, FANUC
+  R-30iA, ABB IRC5, UR CB3).
+- **Layout sheet sets**: a 62 m line no longer fits on one readable sheet, so it is drawn as an overview plus one sheet per cell.
+
+### 2026-11-26: Native Windows build, an assistant that can see
+The application builds and runs natively on Windows; the test suite runs there too. The AI assistant can now look at the scene through
+a vision model, and the import wizards show it numbered part images, so it can suggest roles for the parts of a fixture.
 
 ### 2026-11-22: ABB validated in RobotStudio
 Seven tests in RobotStudio closed the ABB output at the same level as FANUC and Universal Robots: job queue with torch service, recipes,
