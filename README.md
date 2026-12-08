@@ -11,9 +11,19 @@ the cycle time, the quote, the layout drawing and the operator screens for the m
 
 The long-term goal is one application where a user, or an AI, can design and simulate a whole production system, from robot
 cells to the machines around them, and then use that same model to run real production, whatever the hardware brand.
-Today the focus is robotic cells: arc welding, spot welding, handling and machine tending.
+Today the focus is robotic cells (arc welding, spot welding, handling and machine tending) and the real machines and lines around them.
 
 > Closed source. This page is the public overview and devlog of the project.
+
+### At a glance
+- **C++17** desktop application (Qt 5, VTK 9, ROS 2 / MoveIt 2 as libraries), built on Linux and natively on Windows.
+- **7 robot brands**: program export and read-back for FANUC, KUKA, ABB, Yaskawa, Universal Robots, Doosan and Hyundai.
+- **Checked in the vendors' own tools**: FANUC ROBOGUIDE, ABB RobotStudio, Universal Robots URSim, Doosan DRCF, CODESYS.
+- **Industrial stack**: IEC 61131-3 Structured Text interpreter and code generator (Siemens SCL, CODESYS / TwinCAT), PLCopen motion,
+  OPC UA, EtherNet/IP, Modbus TCP, an HMI / SCADA designer with its own panel runtime.
+- **Simulation and analysis**: in-process motion planning, time-synchronised collision checking, a discrete-event line model with
+  Monte Carlo throughput analysis, cycle times calibrated against the vendor simulators.
+- **141 automated test programs**, all headless, run in parallel.
 
 ---
 
@@ -36,12 +46,18 @@ the robot programs, the PLC code, the safety settings, the layout, the bill of m
   robot. A car plant takes multi-robot welding, PLC, conveyors and safety. No stack of separate tools and licences.
 - **Built to be driven by an AI, too.** The whole model (layout, programs, signals, PLC code) is structured data with
   headless verification, so an agent can design, simulate and check a production system the way an engineer does.
+- **From design to physical installation.** The model should carry everything the installation needs: the drives sized for each
+  axis (motor and gearbox, or cylinder), the switchgear of the electrical panel, the circuit diagrams and the panel layout, in the
+  same project as the programs, the bill of materials and the quote. The program calculates and draws; a licensed engineer signs.
+- **No invented numbers.** Prices, friction, efficiencies, safety factors and failure rates come from the user or the datasheet.
+  When a value is missing, the calculation lists what is missing instead of guessing. Cycle times are kept on the safe side.
 - **From design to operation.** The same model stays connected to the running plant over OPC UA, EtherNet/IP and the controller
   links: operator panels and SCADA screens designed in the same model, live digital twin, and later predictive maintenance.
 
-The first steps on the machine side are done: a PLC code generator (checked in CODESYS), simulated servo axes with PLCopen
-motion blocks, and the first cell of a demo factory, a coil winding machine tended by a robot. Next come a press brake, conveyors
-merging into one line, and cobots assembling on a table.
+The machine side has its foundation now: real machines are imported from their STEP with servo, VFD, pneumatic and hydraulic axes,
+sensors, I/O and integrated belts; a PLC code generator (checked in CODESYS) drives them with PLCopen motion blocks; a discrete-event
+model analyses the throughput of a whole line. Next come drive sizing and the electrical design, then a press brake, merging
+conveyors and cobots assembling on a table in the demo factory.
 
 ---
 
@@ -66,7 +82,10 @@ merging into one line, and cobots assembling on a table.
 - **Import wizards** for vendor CAD, so the user brings the real models:
   - **robots** from STEP or RobotStudio GLB: links, joint axes and zero pose are suggested from the geometry and checked against the datasheet reach;
   - **tools** (torches, grippers): units, orientation, nozzle / TCP suggestion;
-  - **mechanisms** (gantries, positioners): axes found from the contact geometry, multi-solid STEP files split, fused parts cut with one click.
+  - **mechanisms** (gantries, positioners): axes found from the contact geometry, multi-solid STEP files split, fused parts cut with one click;
+  - **machines** with their drives, sensors and I/O (see *Real machines* below), and **real conveyor CAD** as a visual skin over the parametric conveyor flow.
+- Large assemblies are handled as an **assembly tree** (pick a sub-assembly with one click). A STEP file read once is cached: reading
+  an 80 MB cell model again takes 0.2 s instead of about 4 minutes.
 - **Robot carriers**: linear track, column, gantry, column-and-boom. Several robots can share one carrier.
 - **Positioners**: turntable, tilt-rotate, two-station (H-type), headstock-tailstock, or an imported real model.
   Workpieces mount on the table and move with it.
@@ -98,6 +117,11 @@ merging into one line, and cobots assembling on a table.
 - **Machine tending with a dual gripper**: take the raw part, unload the finished part from the machine, load the raw one, put the finished
   part on the output tray, with the machine's start / done signals wired. A single-TCP variant is generated too.
 - **Held parts are obstacles**: while the gripper holds a part, the part itself is checked against the cell during planning.
+- **Ghost gripper (manual pick and place)**: grips and drop-off points are taught by hand on a ghost of the gripper that shows contact
+  live (red: no contact, green: a real grip; yellow while holding, green when the part sits right). Works with multi-TCP grippers, measures
+  the finger opening of parallel grippers, and keeps saved points that would pass through a part from being stored.
+- **Transfer paths** between pick and place are planned automatically (sampling-based planner, OMPL) or set by hand as waypoints;
+  needless wrist turns are removed from the program in every process.
 
 ### Spot welding (body-in-white demo)
 - A parametric car body (88 sheets and profiles, 6 build stages) and a 62 m body line with 5 stations: framing gate with side-panel loaders,
@@ -105,6 +129,8 @@ merging into one line, and cobots assembling on a table.
 - Spot points are placed like on a real line: the fixed electrode on the inner face of the sheet stack, the gun throat open to the free edge,
   approach and retract in the sheet plane. The moving electrode stops on the first sheet it meets during closing.
 - Station handshakes (body ready → robots → done) and the car body at the station is an obstacle for every robot plan.
+- **Robot groups**: the spot points of a station are shared among its spot-welding robots by reach, and the user can pin a point to one
+  robot. A loader holding a panel releases it only after every spot welder working on it reports done.
 
 ### Staged products and production lines (first version)
 - **Staged products**: a product is imported from a STEP assembly or from separate part files, and split into build stages. A stage is
@@ -119,7 +145,27 @@ merging into one line, and cobots assembling on a table.
 > The large-line workflow (stations, stop points, product stages on a long line like the body-shop demo) works in automated tests, but it is
 > not yet easy to use from the interface. It will be reworked after hands-on trials.
 
-### Machines and PLC code
+### Line analysis (discrete-event simulation)
+- A separate event-based model is built from the scene's conveyors and stations; the kinematic simulation stays deterministic.
+- Per station: working, starved and blocked shares, measured cycle times and the bottleneck, live during the simulation and on the HMI.
+- **Monte Carlo** over many shifts with cycle-time variability and failures (MTBF / MTTR from the user, none by default): jobs per hour
+  as P5 / P50 / P95 with a 95 % confidence interval, and how often each station is the bottleneck.
+- The quote uses the **lower** of the cell-cycle estimate and the P5 ("at least X parts per hour in 95 % of shifts"), and says which one it used.
+
+### Real machines
+A machine is imported from the maker's STEP in a step-by-step wizard and becomes a working object of the simulated factory:
+- **Structure**: links picked from the assembly tree, axes from the geometry, from two points or from a 3-point arc; machines with no axis at all are fine.
+- **Drives per axis**: servo, VFD (forward / reverse + speed in % of max), pneumatic or hydraulic cylinder (mono / bistable valve, end
+  position sensors), proportional hydraulics, and coupled axes such as a press brake's Y1 / Y2 kept in sync by `MC_GearIn`.
+- **Sensors and I/O**: limit switches, photo eyes and volume sensors; the I/O is suggested from the drives and can be edited.
+- **Integrated belts** become conveying surfaces inside the machine (fixed speed or VFD, photo eyes, stoppers) and hand parts over to the
+  conveyors outside.
+- **Seats and process**: a robot loads a part into a seat; the machine's process moves the product to its next stage.
+- **Try-out page** with simulated I/O before saving; a **company library** folder lets a team share the imported machines.
+- In the cell, each link is an obstacle with the collision shape chosen per link (box, oriented box, cylinder, capsule, convex hull or mesh),
+  in its current pose, for the planner and the cell check. The PLC sees the axes by name.
+
+### PLC code and motion
 - **PLC post-processor**: the user's Structured Text program is generated as Siemens SCL (TIA Portal) or CODESYS / TwinCAT
   (PLCopen XML + ST), with the I/O mapped to addresses, setup notes and an I/O list.
 - **Motion layer**: simulated servo axes with PLCopen states and trapezoidal profiles, software limits and electronic gearing,
@@ -147,6 +193,14 @@ for industrial touch panel PCs in kiosk mode. The panel talks directly to the PL
   station state, handshakes, counters and a card per robot (process, state, program line and step, cycle times, tool, hold / resume).
   The SCADA screen shows the line overview with KPIs, every station and robot, a robot table, alarms, trends and line control.
   Both are ordinary screens the user can edit.
+- **Panel device settings**: network (DHCP / static IP), clock (manual / NTP) and screen brightness are changed on the panel itself, from a
+  page open only to the engineer level. The operating system commands are templates in the panel's settings file, so other hardware works too.
+
+### Walk through the cell
+- A **parametric human model** (stature, posture, vest colour; body proportions from biomechanics tables) for checking operator access,
+  optionally an obstacle for the robots.
+- **First-person walk mode** in the 3D scene, also while the simulation runs: eye height from the stature, WASD and mouse look, no walking
+  through machines, fences or walls, steps and ramps up to 0.35 m, gravity, no flying. *Walk from here* starts at a human model's position.
 
 ### AI assistant
 - Talk to the application by voice or text: *"put a FANUC robot in front of the table"*, *"find the seams and generate the weld path"*,
@@ -160,9 +214,14 @@ for industrial touch panel PCs in kiosk mode. The panel talks directly to the PL
 ### Verification
 - Motion planning with MoveIt 2 (Pilz PTP / LIN / CIRC), running inside the application with no `move_group` process.
 - Collision check of every robot against the cell along a time-synchronised trace; automatic interference zones.
+  The torch may touch the part only while the arc is on; any other contact, such as on the approach, is reported.
+- **Cell check fix suggestions**: when the check finds a collision, MOS works out which program lines and which side moved into it,
+  then searches for fixes: program changes first, then moving the robot, positioner or part, or the robot's position on its track. Each
+  candidate is re-planned and re-checked over the full cycle before it is offered; the chosen fix is applied as one undo step.
 - Signal-based simulation: deterministic clock, robot I/O, a user PLC in IEC 61131-3 Structured Text, safety stops.
 - **OPC UA** server and client: the virtual cell can be driven by, or drive, a real PLC.
-- **Program assistant**: singularities, joint limits, cable twist, long joint moves, with one-click fixes.
+- **Program assistant**: singularities, joint limits, cable twist, long joint moves, with one-click fixes. When a plan fails it also
+  finds the cause the planner did not report, such as a straight line that passes through the wrist singularity.
 - **Weld assistant**: when a seam cannot be welded, it searches for a robot or part move that fixes it, and draws a floor reach map.
 - **Simulator trace comparison**: load a joint recording from the vendor simulator and compare it line by line with the plan
   (point, path and time differences).
@@ -203,6 +262,7 @@ A step-by-step commissioning window for each robot, for the day the cell is inst
 
 ### Sales tools
 - **Cost and quote**: cycle time, arc time, wire, gas and energy per part, yearly capacity and ROI, from the user's own price table → PDF.
+  With a line analysis, the capacity is the lower of the cell-cycle estimate and the Monte Carlo P5.
 - **Bill of materials**: robots, positioners, fences, power sources, with the user's product codes and prices.
 - **Layout drawing**: ISO technical drawing with hidden-line views, dimensions, title block and parts list → PDF / DXF. A large line
   becomes a sheet set: an overview sheet plus one detail sheet per fenced cell, each at its own scale.
@@ -237,7 +297,8 @@ A step-by-step commissioning window for each robot, for the day the cell is inst
 | CODESYS V3.5 SP22 (Control Win, simulation): generated PLC programs | Compile with **0 errors**; watch values **identical** to the built-in interpreter over 1052 scans |
 | CODESYS SoftMotion: coil winding cycle (spindle + geared wire guide) | Runs as in the twin: 720° spindle, wire guide within ±2 mm, 3 layers |
 | Doosan DRCF emulator (M1013): user frame, relative and circular moves, read-back | Stops within **0.034° / 0.16 mm**; cycle time **+0.1 %** |
-| Automated test suite | **115 test programs**, run in parallel: kinematics, planning, weld planning, post-processor read-back (exported points re-checked with FK), reverse post round trips, calibration, factory flow, spot welding line, staged products, PLC, motion, OPC UA, HMI runtime and drivers (EtherNet/IP and Modbus against simulators), AI assistant tools |
+| Discrete-event line model vs the full kinematic simulation (test line) | **90.0** vs **88.0** jobs per hour, same bottleneck station (the event model is 2.3 % optimistic: the hand-over time at the end of a conveyor is not modelled yet) |
+| Automated test suite | **141 test programs**, run in parallel: kinematics, planning, weld planning, post-processor read-back (exported points re-checked with FK), reverse post round trips, calibration, factory flow, spot welding line, staged products, machine import and machine runtime (×1 and ×100 runs bit-identical), line analysis, cell check fixes, PLC, motion, OPC UA, HMI runtime and drivers (EtherNet/IP and Modbus against simulators), walk mode, AI assistant tools |
 
 FANUC, Universal Robots and ABB outputs are now closed on the simulator side; the next changes come from field feedback.
 
@@ -248,13 +309,15 @@ FANUC, Universal Robots and ABB outputs are now closed on the simulator side; th
 - Hyundai output (the simulator needs a company licence);
 - PLC output in TIA Portal and TwinCAT;
 - Robotiq URCap mode and real fieldbus PLC on site;
-- MOS Panel against a real Rockwell / Omron PLC (checked against libplctag's simulators; Logix bit writes not yet checked).
+- MOS Panel against a real Rockwell / Omron PLC (checked against libplctag's simulators; Logix bit writes not yet checked), and its
+  device settings on real panel hardware;
+- the machine import wizard on a wider set of real machine models (a machine and a conveyor so far; their feedback shaped the conveying surfaces and the assembly tree).
 
 ---
 
 ## Architecture
 
-- **C++17 · Qt 5 · VTK 9** desktop application (~190k lines of C++), built on Linux and natively on Windows.
+- **C++17 · Qt 5 · VTK 9** desktop application, built on Linux and natively on Windows.
 - **ROS 2 Humble · MoveIt 2** used as libraries: an in-process `RobotModel`, Pilz industrial planner, KDL / TRAC-IK kinematics.
 - **Pure modules with no UI dependency**, each covered by headless tests:
 
@@ -264,15 +327,19 @@ FANUC, Universal Robots and ABB outputs are now closed on the simulator side; th
   | `post/` | controller code generation and read-back |
   | `planning/` | cell model, collision trace, program assistant |
   | `recipe/` | product recipes and parametric jobs |
-  | `factory/` | flow simulation and cell equipment |
+  | `factory/` | flow simulation, cell equipment, machine runtime (drives, sensors, seats, conveying surfaces) |
+  | `des/` | discrete-event line model, bottleneck analysis, Monte Carlo |
   | `product/` · `spot/` · `cell/` | staged products, spot welding, multi-robot station jobs |
   | `plc/` | Structured Text interpreter and PLC code generation |
-  | `motion/` | simulated servo axes (PLCopen) |
+  | `motion/` | simulated servo axes (PLCopen) and cylinders |
   | `ai/` | assistant: LLM protocols, tools, speech, vision |
   | `hmi/` | HMI / SCADA: project model, tag engine and drivers, runtime, panel view (shared with MOS Panel) |
   | `verify/` | simulator trace comparison |
   | `cost/` · `bom/` · `drawing/` | quote, bill of materials, layout drawing |
-- **OpenCASCADE** for STEP, **open62541** for OPC UA, **libplctag** for EtherNet/IP and Modbus, **Assimp** for meshes, **whisper.cpp** for speech recognition.
+- **OpenCASCADE** for STEP, **OMPL** for transfer paths, **open62541** for OPC UA, **libplctag** for EtherNet/IP and Modbus, **Assimp** for meshes,
+  **whisper.cpp** for speech recognition.
+- A fixed-step simulation clock drives motion, signals, the factory and the PLC, so a run is reproducible at any speed; long work runs off the
+  UI thread, and a watchdog records where the interface stalled if it ever stops responding.
 - Z-up (REP-103) everywhere. Tools, carriers and positioners are added to an in-memory URDF, and the vendor files are never modified.
 - Project files are versioned, with migration, atomic save, autosave and crash recovery.
 - Work modes: Engineering (full editing), Operation (run and monitor), SCADA (view only).
@@ -281,21 +348,64 @@ FANUC, Universal Robots and ABB outputs are now closed on the simulator side; th
 
 ## Roadmap
 
-- Rework of the large-line workflow (stations, stop points, product stages) after hands-on trials
-- PLC output checked in TIA Portal and TwinCAT
-- **Machine layer**: VFD, pneumatic and hydraulic actuators, sensors and cams for any machine (servo axes and gearing are done)
-- Demo factory: press brake tended by a robot, merging conveyors, cobot assembly table (coil winder is done)
-- Older controller generations checked on real or virtual controllers
-- KUKA and Yaskawa simulator validation
-- Commissioning report (PDF)
+**Product release (next)**
 - Windows and Linux installers; MOS Panel kiosk setup
-- Physical robot pilot with an integrator
+- Commissioning report (PDF); physical robot pilot with an integrator
+- PLC output checked in TIA Portal and TwinCAT; KUKA and Yaskawa simulator validation; older controller generations on real or virtual controllers
+
+**Engineering package: from design to physical installation** (machine import and machine runtime are done)
+- **Drive sizing**: load models (screw, belt, rack, conveyor, rotary table, vertical axis, cylinders), motion profiles from the simulation,
+  RMS / peak torque, inertia ratio and gearbox checks, motor + gearbox + drive selection from the user's own catalogue
+- **Electrical panel**: load inventory, motor protection, contactors, fuses, 24 V budget, cable sizing (IEC 60364-5-52), heat balance (IEC/TR 60890)
+- **Circuit diagrams**: IEC 60617 symbols, IEC 81346 device tags, cross references, terminal and cable lists → PDF, DXF, CSV and AutomationML
+- **Panel layout**: mounting plate view with the heat and fan result
+- **Line integration**: machines as line stations, robots loading machines on a line, curved conveyor skins
+- **Sensor hooks**: point clouds and laser line scans (scan → mesh → seams), seam tracking providers
+
+**Later**
+- Rework of the large-line workflow (stations, stop points, product stages) after hands-on trials
+- Demo factory: press brake tended by a robot, merging conveyors, cobot assembly table (coil winder is done)
 - Controller connection: upload, start and monitor over the network → live digital twin
-- Point cloud input: scan → mesh → seams, on the same planning path
 
 ---
 
 ## Devlog
+
+### 2026-12-08: Walking through the cell, belts inside machines
+- **Feedback from two real models** (a machine and a conveyor) reshaped the machine wizard: an integrated belt is now a conveying surface inside the machine
+  (fixed speed or VFD, photo eyes, stoppers) instead of a moving axis, machines without axes are supported, axes can be set from two points
+  or a 3-point arc, large assemblies show as a tree, parts of a CAD model can become a product model, and each link gets its own collision shape.
+- **Human model and first-person walk mode**: walk through the cell at eye height, with collisions, steps and gravity, also while the line runs.
+  Profiling it during a running simulation showed two timers drawing the scene separately, so half of the frames repeated the same view;
+  with one draw per frame the walk went from 7 to 13–14 frames per second on the 19-robot line, and the simulation back to real time.
+- **Quote capacity** is now the lower of the cell-cycle estimate and the line analysis P5, never the optimistic one.
+
+### 2026-12-07: Cell check that proposes fixes
+- When the full-cell collision check finds a hit, MOS finds which program lines and which side moved into it, searches program changes,
+  then robot / positioner / part moves and the track position, re-plans and re-checks every candidate over the full cycle, and applies the
+  chosen fix as one undo step. On a user's cell: 9 → 6 collisions, 28 → 18 near misses; the remaining ones may need a different torch angle.
+- The cell check now reports torch contact with the part outside the arc. It found approach moves that the weld planner did not check;
+  fixing the planner is next.
+- Feedback from a user on Windows: reopening an 80 MB cell model took about 4 minutes (now 0.2 s with a STEP cache), and the interface
+  could freeze while a plan ran in the background (fixed: the planner lock no longer blocks the UI; a watchdog logs any stall).
+- Tool wizard: a preview of the tool on the robot flange catches a model that points into the arm; imported tools can be edited again.
+
+### 2026-12-04: Real machines in the factory
+- **Machine import wizard**: a machine from the maker's STEP with servo, VFD, pneumatic and hydraulic axes, coupled axes, sensors, I/O,
+  seats and its process, tried out with simulated I/O before saving. In the cell its links are obstacles in their current pose, and the
+  PLC program drives it by axis name.
+- **Real conveyor CAD** as a visual skin on the parametric conveyor; a **company library** folder for imported equipment.
+
+### 2026-12-03: Line analysis and the engineering package plan
+- **Discrete-event line model** built from the scene: working / starved / blocked shares per station, bottleneck, and a Monte Carlo over
+  shifts with P5 / P50 / P95 jobs per hour. On a test line it reads 90.0 jobs per hour where the full simulation measures 88.0.
+- **Engineering package plan**: from design to a physical installation in one project: machines, drive sizing, electrical panel,
+  circuit diagrams and panel layout. Unknown engineering values are required inputs, never silent defaults.
+- **Spot welding robot groups** with manual point assignment; a loader waits for every spot welder before it releases the panel.
+
+### 2026-11-30: Ghost gripper and manual pick and place
+Grips and drop-off points are taught on a ghost of the gripper that shows contact live; transfer paths are planned with a sampling-based
+planner or set by hand; needless wrist turns are removed from programs in every process. Camera zoom no longer stops near a surface.
 
 ### 2026-11-29: HMI / SCADA, and panels inside the virtual factory
 - **MOS Panel**: operator screens designed in MOS run on a touch panel PC as a separate small application, connected to the PLC over
