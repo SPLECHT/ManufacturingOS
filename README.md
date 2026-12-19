@@ -10,6 +10,19 @@ Design a robotic cell, plan the motion, verify it against collisions and the cel
 
 > **Status.** Solo project, about 190,000 lines of C++17 plus about 60,000 lines of tests. The source code is private; this page is a technical overview and development log. Output is validated against the vendors' own simulators (see [Validation](#validation)). Tests on physical hardware are the next milestone and are **not done yet**. Everything below that says "validated" means "validated in a simulator or virtual controller".
 
+### Videos
+
+[![MOS: a 62 m body line with 19 robots, simulated and verified](media/mos_loop.gif)](https://youtu.be/tIkrqrH32L0)
+
+Screen recordings of the application, with English captions and no voice-over ([playlist](https://www.youtube.com/playlist?list=PLKw1FTcD--WY)). Sped-up parts are marked on screen;
+values typed in as example inputs are labelled as such.
+
+| [![Overview](media/thumb_video0.jpg)](https://youtu.be/tIkrqrH32L0) | [![Robotic welding](media/thumb_video1.jpg)](https://youtu.be/x_7SZ_XZD_4) | [![Body line and HMI / SCADA](media/thumb_video2.jpg)](https://youtu.be/BhIGWgXaBNo) |
+|:--:|:--:|:--:|
+| **[Overview](https://youtu.be/tIkrqrH32L0)** · 1:37 | **[Robotic welding, end to end](https://youtu.be/x_7SZ_XZD_4)** · 6:48 | **[Body line, live HMI / SCADA](https://youtu.be/BhIGWgXaBNo)** · 2:02 |
+| [![Machine tending and PLC](media/thumb_video3.jpg)](https://youtu.be/1NRFLn9z1lw) | [![Analysis, cost and drawing](media/thumb_video4.jpg)](https://youtu.be/KopW4ScypLs) | [![CAD import wizards](media/thumb_video5.jpg)](https://youtu.be/ZX41EwejNbs) |
+| **[Machine tending, PLC code](https://youtu.be/1NRFLn9z1lw)** · 2:38 | **[Throughput, cost, BOM, drawing](https://youtu.be/KopW4ScypLs)** · 2:40 | **[Bring your own CAD: import wizards](https://youtu.be/ZX41EwejNbs)** · 3:52 |
+
 ### At a glance
 
 - **C++17** desktop application (Qt 5, VTK 9, ROS 2 / MoveIt 2 as libraries), built on Linux and natively on Windows, with a Windows installer.
@@ -52,7 +65,7 @@ Design a robotic cell, plan the motion, verify it against collisions and the cel
 
 ### Cell design
 - Industrial robot library (FANUC, KUKA, ABB, Yaskawa Motoman, Universal Robots, Doosan, Hyundai and more), tools attached at runtime with their TCP.
-- **Import wizards** for vendor CAD, so the user brings the real models:
+- **Import wizards** for vendor CAD, so the user brings the real models ([video](https://youtu.be/ZX41EwejNbs)):
   - **robots** from STEP or RobotStudio GLB: links, joint axes and zero pose are suggested from the geometry and checked against the datasheet reach;
   - **tools** (torches, grippers): units, orientation, nozzle / TCP suggestion;
   - **mechanisms** (gantries, positioners): axes found from the contact geometry, multi-solid STEP files split, fused parts cut with one click;
@@ -70,6 +83,8 @@ Design a robotic cell, plan the motion, verify it against collisions and the cel
 - **Colors and transparency** for imported parts, mechanisms, positioners and machines (door glass), color skins for robots and conveyors.
 
 ### Welding (offline programming)
+*Video: [a turntable weld cell from STEP part to FANUC / KUKA / ABB program, plus track, gantry and column cells](https://youtu.be/x_7SZ_XZD_4).*
+
 - **STEP workpiece import** with body roles (part / fixture / excluded). Fillet seams are found automatically from the geometry:
   plate intersections, plus arcs and circles such as pipe-to-plate and rim welds. Seams can also be picked by hand.
 - **Batch programming from CAD**: throat size (a-dimension) suggested from the plate thickness → weld procedure (schedule + passes),
@@ -98,6 +113,8 @@ Design a robotic cell, plan the motion, verify it against collisions and the cel
   needless wrist turns are removed from the program in every process.
 
 ### Spot welding (body-in-white demo)
+*Video: [the body line running, with its station panels and SCADA screen](https://youtu.be/BhIGWgXaBNo).*
+
 - A parametric car body (88 sheets and profiles, 6 build stages) and a 62 m body line with 5 stations: framing gate with side-panel loaders,
   roof, respot, doors, hood and decklid, 19 robots, 38 spot welds.
 - Spot points are placed like on a real line: the fixed electrode on the inner face of the sheet stack, the gun throat open to the free edge,
@@ -119,6 +136,8 @@ Design a robotic cell, plan the motion, verify it against collisions and the cel
 > The large-line workflow (stations, stop points, product stages on a long line like the body-shop demo) works in automated tests. It was reworked in December around the Line flow window (below) and has not yet had extended hands-on use.
 
 ### Line analysis (discrete-event simulation)
+*Video: [bottleneck, Monte Carlo, cost, BOM and layout drawing on the body line](https://youtu.be/KopW4ScypLs).*
+
 - A separate event-based model is built from the scene's conveyors and stations; the kinematic simulation stays deterministic.
 - Per station: working, starved and blocked shares, measured cycle times and the bottleneck, live during the simulation and on the HMI.
 - **Monte Carlo** over many shifts with cycle-time variability and failures (MTBF / MTTR from the user, none by default): jobs per hour
@@ -139,6 +158,7 @@ A machine is imported from the maker's STEP in a step-by-step wizard and becomes
   in its current pose, for the planner and the cell check. The PLC sees the axes by name.
 
 ### Ready-made machines (black box)
+*Video: [the black-box machine wizard among the other import wizards](https://youtu.be/ZX41EwejNbs).*
 
 For a machine that has its own controller (CNC, press / brake feeding, generic), one step-by-step wizard places it in the cell without modeling its internals:
 
@@ -165,6 +185,8 @@ Added in December 2026, after comparing the workflow with other factory-simulati
 These parts are covered by headless tests; extended hands-on use is still ahead.
 
 ### PLC code and motion
+*Video: [a coil winding cell run by its PLC program (Structured Text, PLCopen motion), and the PLC code export](https://youtu.be/1NRFLn9z1lw).*
+
 - **PLC post-processor**: the user's Structured Text program is generated as Siemens SCL (TIA Portal) or CODESYS / TwinCAT
   (PLCopen XML + ST), with the I/O mapped to addresses, setup notes and an I/O list.
 - **Motion layer**: simulated servo axes with PLCopen states and trapezoidal profiles, software limits and electronic gearing,
@@ -174,6 +196,8 @@ These parts are covered by headless tests; extended hands-on use is still ahead.
   the machine winds it layer by layer, and the robot puts the full coil on a conveyor.
 
 ### HMI / SCADA
+*Video: [the body line running, with its generated station panels and line SCADA screen](https://youtu.be/BhIGWgXaBNo).*
+
 Operator screens are designed in MOS and run on the shop floor in **MOS Panel**, a small separate application (no 3D, no ROS, about 2 MB)
 for industrial touch panel PCs in kiosk mode. The panel talks directly to the PLC; the engineering PC does not have to be on.
 - **Screen designer**: screens, pop-ups, templates and faceplates; drag, resize, grid, align, copy, undo. 28 element types: lamps,
@@ -260,6 +284,8 @@ A step-by-step commissioning window for each robot, for the day the cell is inst
 - **Universal Robots live link**: RTDE connection that mirrors the robot's joints and I/O in the twin, and *Send to robot* for the script.
 
 ### Cost, BOM and drawings
+*Video: [throughput, cost estimate, bill of materials and the layout sheet set](https://youtu.be/KopW4ScypLs).*
+
 - **Cost estimate**: cycle time, arc time, wire, gas and energy per part, yearly capacity and payback, from the user's own price table → PDF.
   With a line analysis, the capacity is the lower of the cell-cycle estimate and the Monte Carlo P5.
 - **Bill of materials**: robots, positioners, fences, power sources, with the user's own part codes and prices.
@@ -378,6 +404,11 @@ FANUC, Universal Robots and ABB outputs are closed on the simulator side; the ne
 ---
 
 ## Devlog
+
+### 2026-12-19: Demo videos
+- Six screen recordings of the application ([playlist](https://www.youtube.com/playlist?list=PLKw1FTcD--WY), see [Videos](#videos)): an overview, a weld cell end to end, the body line with live HMI / SCADA, a machine tending cell with its PLC code, line analysis with cost and drawings, and the CAD import wizards.
+- Recording the weld cell found two gaps, both fixed before the final take: transit moves between seams are now checked against the cell in the weld planner itself, and the turntable is checked with its real disk mesh instead of a box.
+- The CAD files in the import video are simple models generated with MOS's own CAD tools; the wizards were also tried on vendor STEP files of a CNC cabinet, a machine and a conveyor.
 
 ### 2026-12-14: Gizmo at the tool TCP, "Add" records the current pose
 - **TCP-Move / TCP-Rotate** now work from the tool's TCP. With a tool attached, the gizmo sits at the TCP (the common center for a multi-TCP gripper) instead of the flange, and drives or rotates the robot from there. The first Windows run caught a gimbal-lock case in the rotation, fixed the same day.
